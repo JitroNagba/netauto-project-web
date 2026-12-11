@@ -1,0 +1,26 @@
+# Device inventory for the Networking 2 automation project.
+# Credentials live here, NOT in the Python code.
+devices:
+  - name: R1
+    role: router
+    device_type: cisco_ios
+    host: 192.168.56.201
+    username: admin
+    password: admin123
+    secret: cisco123
+
+  - name: R2
+    role: router
+    device_type: cisco_ios
+    host: 192.168.56.202
+    username: admin
+    password: admin123
+    secret: cisco123
+
+  - name: SW
+    role: switch
+    device_type: cisco_ios
+    host: 192.168.56.203
+    username: admin
+    password: admin123
+    secret: cisco123

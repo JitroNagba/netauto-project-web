@@ -1,0 +1,4 @@
+netmiko
+pyyaml
+paramiko<4
+flask

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Automation Console</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --line: #2a313c; --text: #e6edf3; --muted: #8b949e;
+    --accent: #2f81f7; --create: #3fb950; --read: #58a6ff; --update: #d29922; --delete: #f85149;
+    --term: #0a0d12;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 14px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 14px; }
+  header h1 { font-size: 18px; margin: 0; }
+  header span { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px 24px; height: calc(100vh - 56px); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; height: auto; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .controls { overflow-y: auto; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; }
+  h2:first-child { margin-top: 0; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tab { padding: 8px 0; border: 1px solid var(--line); background: transparent; color: var(--text);
+         border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
+  .tab.active { color: #fff; border-color: transparent; }
+  .tab[data-cat="Create"].active { background: var(--create); }
+  .tab[data-cat="Read"].active   { background: var(--read); }
+  .tab[data-cat="Update"].active { background: var(--update); }
+  .tab[data-cat="Delete"].active { background: var(--delete); }
+  select, input[type=text] { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line);
+         background: var(--bg); color: var(--text); font: inherit; }
+  select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  label.f { display: block; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+  label.f input, label.f select { margin-top: 4px; color: var(--text); }
+  .devs { display: flex; flex-direction: column; gap: 6px; }
+  .dev { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line);
+         border-radius: 8px; cursor: pointer; }
+  .dev input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .dev small { color: var(--muted); margin-left: auto; font-family: ui-monospace, Consolas, monospace; }
+  .actions { display: flex; gap: 8px; margin-top: 18px; }
+  button.run { flex: 1; padding: 11px; border: 0; border-radius: 8px; color: #fff; font-weight: 700;
+               font-size: 15px; cursor: pointer; background: var(--accent); }
+  button.run:disabled { opacity: .55; cursor: wait; }
+  button.ghost { padding: 11px 14px; border: 1px solid var(--line); background: transparent; color: var(--text);
+                 border-radius: 8px; cursor: pointer; }
+  .note { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+  .console { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+  .console .bar { padding: 10px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .dot.busy { background: var(--update); animation: pulse 1s infinite; }
+  .dot.ok { background: var(--create); }
+  @keyframes pulse { 50% { opacity: .3; } }
+  #log { flex: 1; overflow-y: auto; padding: 14px 16px; background: var(--term); min-height: 300px; }
+  .empty { color: var(--muted); font-style: italic; }
+  .job { margin-bottom: 22px; }
+  .job-title { font-weight: 700; margin-bottom: 8px; }
+  .job-title small { color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .dev-block { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+  .dev-head { padding: 6px 12px; background: #11161d; font-size: 13px; color: var(--read); font-weight: 600; }
+  pre { margin: 0; padding: 10px 12px; white-space: pre-wrap; word-break: break-word;
+        font: 13px/1.5 ui-monospace, Consolas, "Courier New", monospace; color: #c9d1d9; }
+  .err { color: var(--delete); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Network Automation Console</h1>
+  <span>Netmiko CRUD over SSH · EVE-NG lab</span>
+</header>
+
+<main>
+  <section class="panel controls">
+    <h2>1 · Operation</h2>
+    <div class="tabs" id="tabs"></div>
+    <div style="height:10px"></div>
+    <select id="op"></select>
+
+    <h2>2 · Parameters</h2>
+    <div id="fields"></div>
+
+    <h2>3 · Devices</h2>
+    <div class="devs" id="devs"></div>
+
+    <div class="actions">
+      <button class="run" id="run">Run</button>
+      <button class="ghost" id="clear">Clear</button>
+    </div>
+    <p class="note">Every Create, Update and Delete saves the config and then shows a verification command.
+      Deletes ask for confirmation first.</p>
+  </section>
+
+  <section class="panel console">
+    <div class="bar"><span class="dot" id="dot"></span><strong>Console output</strong>
+      <span id="status" style="color:var(--muted);font-size:13px">idle</span></div>
+    <div id="log"><p class="empty">Results will appear here after you click Run.</p></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+let schema = [], devices = [], category = "Create";
+
+async function init() {
+  schema = await (await fetch("/api/schema")).json();
+  devices = await (await fetch("/api/devices")).json();
+  renderDevices();
+  const cats = [...new Set(schema.map(o => o.category))];
+  $("#tabs").innerHTML = cats.map(c => `<button class="tab" data-cat="${c}">${c}</button>`).join("");
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => selectCategory(b.dataset.cat));
+  $("#op").onchange = renderFields;
+  $("#run").onclick = run;
+  $("#clear").onclick = () => { $("#log").innerHTML = '<p class="empty">Cleared.</p>'; setStatus("idle", ""); };
+  selectCategory("Create");
+}
+
+function selectCategory(cat) {
+  category = cat;
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.cat === cat));
+  $("#op").innerHTML = schema.filter(o => o.category === cat)
+    .map(o => `<option value="${o.id}">${o.label}</option>`).join("");
+  renderFields();
+  $("#run").style.background = getComputedStyle(document.documentElement)
+    .getPropertyValue("--" + cat.toLowerCase());
+}
+
+function currentOp() { return schema.find(o => o.id === $("#op").value); }
+
+function renderFields() {
+  const op = currentOp();
+  $("#fields").innerHTML = op.fields.length ? op.fields.map(f => f.options
+    ? `<label class="f">${f.label}<select data-name="${f.name}">${f.options.map(v => `<option>${v}</option>`).join("")}</select></label>`
+    : `<label class="f">${f.label}<input type="text" data-name="${f.name}" value="${f.default}" autocomplete="off"></label>`
+  ).join("") : '<p class="note" style="margin:0">No parameters needed.</p>';
+}
+
+function renderDevices() {
+  $("#devs").innerHTML = devices.map(d => `
+    <label class="dev"><input type="checkbox" value="${d.name}" checked>
+      <span><strong>${d.name}</strong> <span style="color:var(--muted)">${d.role}</span></span>
+      <small>${d.host}</small></label>`).join("");
+}
+
+function setStatus(state, text) {
+  $("#dot").className = "dot " + state;
+  $("#status").textContent = text;
+}
+
+async function run() {
+  const op = currentOp();
+  const chosen = [...document.querySelectorAll("#devs input:checked")].map(i => i.value);
+  if (!chosen.length) { alert("Select at least one device."); return; }
+  if (op.category === "Delete" && !confirm(`${op.label}: delete on ${chosen.join(", ")}?`)) return;
+
+  const params = {};
+  document.querySelectorAll("#fields [data-name]").forEach(el => params[el.dataset.name] = el.value);
+
+  $("#run").disabled = true;
+  setStatus("busy", `running on ${chosen.join(", ")}…`);
+  try {
+    const res = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ operation: op.id, devices: chosen, params }) });
+    const data = await res.json();
+    if (!res.ok) { addError(data.error || "Request failed"); setStatus("", "error"); }
+    else { addJob(data); setStatus("ok", `done at ${data.time}`); }
+  } catch (e) {
+    addError("Could not reach the server. Is app.py still running?");
+    setStatus("", "error");
+  } finally { $("#run").disabled = false; }
+}
+
+function addJob(data) {
+  const log = $("#log");
+  if (log.querySelector(".empty")) log.innerHTML = "";
+  const job = document.createElement("div");
+  job.className = "job";
+  const title = document.createElement("div");
+  title.className = "job-title";
+  title.textContent = data.operation;
+  const t = document.createElement("small"); t.textContent = data.time; title.appendChild(t);
+  job.appendChild(title);
+  data.results.forEach(r => {
+    const block = document.createElement("div"); block.className = "dev-block";
+    const head = document.createElement("div"); head.className = "dev-head";
+    head.textContent = `${r.name} (${r.host})`;
+    const pre = document.createElement("pre"); pre.textContent = r.output || "(no output)";
+    if (/\[!\]|Blocked|Refused/.test(r.output)) pre.classList.add("err");
+    block.append(head, pre); job.appendChild(block);
+  });
+  log.prepend(job);
+  log.scrollTop = 0;
+}
+
+function addError(msg) {
+  const log = $("#log");
+  if (log.querySelector(".empty")) log.innerHTML = "";
+  const p = document.createElement("pre"); p.className = "err"; p.textContent = msg;
+  log.prepend(p);
+}
+
+init();
+</script>
+</body>
+</html>
